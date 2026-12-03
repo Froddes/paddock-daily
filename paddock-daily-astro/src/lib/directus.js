@@ -89,35 +89,41 @@ export function getRawAssetUrl(fileId) {
   return fileId ? `${BASE_URL}/assets/${fileId}` : null;
 }
 
-// Logos: se descargan en build time y se incrustan en el HTML como data URI.
-// Así no dependen de cabeceras de Directus (CORP/CSP/Content-Type de los SVG)
-// ni de que el navegador del visitante llegue a Directus. Si la descarga
-// falla o el archivo es grande, cae a la URL normal.
-const logoCache = new Map();
-export function getInlineAssetUrl(fileId, maxBytes = 150_000) {
+// Logos de categoría: se descargan en build time y se publican como
+// ficheros propios en /cat-logo/ (ver src/pages/cat-logo/[file].ts). Así no
+// dependen de las cabeceras de Directus ni de que el visitante llegue a él.
+// Si la descarga falla, cae a la URL normal del asset.
+const logoFiles = new Map();
+
+export function loadLogo(fileId) {
   if (!fileId) return Promise.resolve(null);
-  if (!logoCache.has(fileId)) {
-    logoCache.set(
+  if (!logoFiles.has(fileId)) {
+    logoFiles.set(
       fileId,
       (async () => {
-        const url = getRawAssetUrl(fileId);
         try {
-          const res = await fetch(url);
-          if (!res.ok) return url;
+          const res = await fetch(getRawAssetUrl(fileId));
+          if (!res.ok) return null;
           const buf = Buffer.from(await res.arrayBuffer());
-          if (buf.length > maxBytes) return url;
           let type = (res.headers.get('content-type') || '').split(';')[0].trim();
           const head = buf.subarray(0, 300).toString('utf8').toLowerCase();
           if (head.includes('<svg') || head.includes('<?xml')) type = 'image/svg+xml';
-          if (!type.startsWith('image/')) return url;
-          return `data:${type};base64,${buf.toString('base64')}`;
+          if (!type.startsWith('image/')) return null;
+          const ext = type === 'image/svg+xml' ? 'svg' : type.split('/')[1].replace('jpeg', 'jpg');
+          return { buf, type, ext };
         } catch {
-          return url;
+          return null;
         }
       })(),
     );
   }
-  return logoCache.get(fileId);
+  return logoFiles.get(fileId);
+}
+
+export async function getInlineAssetUrl(fileId) {
+  if (!fileId) return null;
+  const logo = await loadLogo(fileId);
+  return logo ? `/cat-logo/${fileId}.${logo.ext}` : getRawAssetUrl(fileId);
 }
 
 export async function getCategoryBySlug(slug) {
