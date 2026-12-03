@@ -32,7 +32,7 @@ const related = article.category
   description={article.dek}
   headerVariant="simple"
   footerVariant="simple"
-  image={coverImageUrl}
+  image={article.featured_image ? `/og/${article.slug}.jpg` : null}
   type="article"
   article={{
     publishedDate: article.published_date,
